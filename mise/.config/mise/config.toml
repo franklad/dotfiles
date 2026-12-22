@@ -1,0 +1,53 @@
+[env]
+_.path = ["~/.elan/bin"]
+
+[settings]
+# Inline task scripts run in bash with errexit and pipefail, so a failure inside a pipe
+# fails the task. mise's default is `sh -o errexit -c`, which lets `a | b` pass when a fails.
+# Global-only since mise 2026.11 (project configs ignore this for security).
+unix_default_inline_shell_args = "bash -c -o errexit -o pipefail"
+
+[tools]
+"aqua:nats-io/natscli" = "latest"
+atlas = "latest"
+bitwarden = "latest"
+buf = "latest"
+bun = "latest"
+caddy = "latest"
+chezmoi = "latest"
+ctlptl = "latest"
+doctl = "latest"
+flux2 = "latest"
+fzf = "latest"
+gh = "latest"
+go = "latest"
+golangci-lint = "latest"
+grpcurl = "1.9.3"
+just = "latest"
+k9s = "latest"
+kind = "latest"
+kubectl = "latest"
+lefthook = "2.1.5"
+neovim = "latest"
+node = "latest"
+npm = "latest"
+pipx = "1.8.0"
+"pipx:sqlfluff" = "4.0.3"
+pnpm = "latest"
+python = "latest"
+rust = "latest"
+sqlc = "latest"
+tilt = "latest"
+uv = "latest"
+vhs = "latest"
+helm = "latest"
+sops = "latest"
+age = "latest"
+kustomize = "latest"
+yq = "latest"
+k6 = "latest"
+aws = { version = "latest", symlink_bins = "true" }
+gcloud = "latest"
+cloudflare-cf = "latest"
+"go:golang.org/x/tools/gopls" = "latest"
+"go:golang.org/x/vuln/cmd/govulncheck" = "latest"

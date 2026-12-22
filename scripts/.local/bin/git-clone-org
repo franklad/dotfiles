@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Clone a git repo over SSH into ~/projects/<user>/<repo> (override with PROJECTS_DIR).
+#
+# Usage:
+#   git-clone-org <git-url-or-shorthand>
+#
+# Examples:
+#   git-clone-org https://github.com/torvalds/linux.git
+#   git-clone-org git@github.com:torvalds/linux.git
+#   git-clone-org torvalds/linux
+#   git-clone-org github.com/torvalds/linux
+
+set -euo pipefail
+
+ROOT="${PROJECTS_DIR:-$HOME/projects}"
+
+usage() {
+  echo "Usage: $(basename "$0") <git-url-or-shorthand>" >&2
+  echo "" >&2
+  echo "Clones over SSH into ${ROOT}/<user>/<repo>" >&2
+  echo "" >&2
+  echo "Examples:" >&2
+  echo "  $(basename "$0") https://github.com/torvalds/linux.git" >&2
+  echo "  $(basename "$0") git@github.com:torvalds/linux.git" >&2
+  echo "  $(basename "$0") torvalds/linux" >&2
+  exit 1
+}
+
+if [[ $# -lt 1 ]]; then
+  usage
+fi
+
+INPUT="$1"
+
+# Parse host, user, repo from any common git URL form.
+# Prints: host user repo
+parse() {
+  local raw="$1"
+  local host="github.com"
+
+  raw="${raw#https://}"
+  raw="${raw#http://}"
+  raw="${raw#git://}"
+  raw="${raw#ssh://git@}"
+  raw="${raw#ssh://}"
+
+  if [[ "$raw" == git@* ]]; then
+    raw="${raw#git@}"
+    # git@host:user/repo
+    host="${raw%%:*}"
+    raw="${raw#*:}"
+  elif [[ "$raw" == *"/"*"/"* ]]; then
+    # host/user/repo
+    host="${raw%%/*}"
+    raw="${raw#*/}"
+  fi
+  # else: bare user/repo -> keep default host (github.com)
+
+  raw="${raw%.git}"
+  raw="${raw%/}"
+
+  local user="${raw%%/*}"
+  local repo="${raw#*/}"
+
+  if [[ -z "$user" || -z "$repo" || "$user" == "$repo" || "$repo" == *"/"* ]]; then
+    echo "error: could not parse user/repo from: $1" >&2
+    exit 1
+  fi
+
+  echo "$host" "$user" "$repo"
+}
+
+read -r HOST USER REPO < <(parse "$INPUT")
+
+DEST="${ROOT}/${USER}/${REPO}"
+
+if [[ -e "$DEST" ]]; then
+  echo "error: already exists: $DEST" >&2
+  exit 1
+fi
+
+# Always clone over SSH
+URL="git@${HOST}:${USER}/${REPO}.git"
+
+mkdir -p "$(dirname "$DEST")"
+echo "Cloning $URL -> $DEST"
+git clone "$URL" "$DEST"
+echo "Done: $DEST"

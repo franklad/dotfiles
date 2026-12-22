@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+echo "[dev-cleanup] $(date -Iseconds) starting monthly cache hygiene..."
+
+command -v pnpm >/dev/null 2>&1 && pnpm store prune || true
+command -v uv >/dev/null 2>&1 && uv cache prune || true
+command -v go >/dev/null 2>&1 && go clean -cache || true
+command -v npm >/dev/null 2>&1 && npm cache clean --force || true
+command -v docker >/dev/null 2>&1 && docker builder prune -f --keep-storage 5GB || true
+
+echo "[dev-cleanup] $(date -Iseconds) done."

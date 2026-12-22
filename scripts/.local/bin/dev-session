@@ -1,0 +1,101 @@
+#!/bin/bash
+# ~/dev-session.sh
+# Starts (or reattaches to) a per-directory tmux session with agent + shell windows:
+#   0: grok    1: claude    2: codex    3: terminal | terminal (side by side)
+#   4: tilt | k9s (side by side)  — only with --tilt
+#
+# Usage:
+#   dev-session.sh [--tilt] [DIR]
+#     --tilt  Open a tilt | k9s window (left: `tilt up`, right: `k9s`).
+#             Omit for projects that do not use the local cluster stack.
+#     DIR     Optional. Directory to open the session in. Defaults to the
+#             current directory. Each directory gets its OWN session, named
+#             after the directory's basename — so you can run it for several
+#             projects at once and they won't collide.
+#
+# Examples:
+#   dev-session.sh                    # agents + terminal for $PWD
+#   dev-session.sh --tilt             # same, plus tilt | k9s
+#   dev-session.sh --tilt ~/code/api  # session "api", with cluster tooling
+#   dev-session.sh ~/code/web         # session "web", no tilt
+#
+# Agents run full-yolo (auto-approve / skip permissions). Re-running for the
+# same directory just reattaches (no duplicates; layout changes need a new
+# session — kill the old one first).
+
+set -euo pipefail
+
+WITH_TILT=0
+TARGET=""
+
+usage() {
+  sed -n '2,24p' "$0" | sed 's/^# \?//'
+  exit "${1:-0}"
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --tilt) WITH_TILT=1; shift ;;
+    -h|--help) usage 0 ;;
+    -*)
+      echo "dev-session: unknown option: $1" >&2
+      usage 1
+      ;;
+    *)
+      if [ -n "$TARGET" ]; then
+        echo "dev-session: unexpected argument: $1" >&2
+        usage 1
+      fi
+      TARGET="$1"
+      shift
+      ;;
+  esac
+done
+
+TARGET="${TARGET:-$PWD}"
+
+if [ ! -d "$TARGET" ]; then
+  echo "dev-session: '$TARGET' is not a directory" >&2
+  exit 1
+fi
+
+# Absolute path, so the session root is unambiguous regardless of where you ran from
+TARGET="$(cd "$TARGET" && pwd)"
+
+# --- Derive a safe session name from the directory's basename ---
+# tmux session names can't contain '.' or ':', so replace anything odd with '_'.
+SESSION="$(basename "$TARGET" | tr -c 'a-zA-Z0-9_-' '_')"
+
+# If a session for this directory is already running, attach and stop here.
+tmux has-session -t "$SESSION" 2>/dev/null && exec tmux attach -t "$SESSION"
+
+# --- Window 0: grok (yolo / always-approve) ---
+# -c sets the working directory for the session (and the windows below inherit it).
+tmux new-session -d -s "$SESSION" -n grok -c "$TARGET"
+tmux send-keys -t "$SESSION:grok" 'grok --always-approve' C-m
+
+# --- Window 1: claude (yolo) ---
+tmux new-window -t "$SESSION" -n claude -c "$TARGET"
+tmux send-keys -t "$SESSION:claude" 'claude --allow-dangerously-skip-permissions' C-m
+
+# --- Window 2: codex (yolo) ---
+tmux new-window -t "$SESSION" -n codex -c "$TARGET"
+tmux send-keys -t "$SESSION:codex" 'codex --dangerously-bypass-approvals-and-sandbox' C-m
+
+# --- Window 3: two shells side by side ---
+tmux new-window -t "$SESSION" -n terminal -c "$TARGET"
+tmux split-window -h -t "$SESSION:terminal" -c "$TARGET" # -h = vertical divider (left/right)
+tmux select-pane -t "$SESSION:terminal".0                # focus the left shell
+
+# --- Optional: tilt | k9s side by side ---
+if [ "$WITH_TILT" -eq 1 ]; then
+  tmux new-window -t "$SESSION" -n tilt -c "$TARGET"
+  tmux send-keys -t "$SESSION:tilt" 'tilt up' C-m     # left pane: tilt
+  tmux split-window -h -t "$SESSION:tilt" -c "$TARGET" # -h = vertical divider (left/right)
+  tmux send-keys -t "$SESSION:tilt" 'k9s' C-m         # right pane: k9s
+  tmux select-pane -t "$SESSION:tilt".0               # focus back on tilt (left)
+fi
+
+# Start focused on grok, then attach.
+tmux select-window -t "$SESSION:grok"
+exec tmux attach -t "$SESSION"
